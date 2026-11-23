@@ -98,6 +98,7 @@ bool MaglevCompiler::Compile(LocalIsolate* local_isolate,
                          compilation_info->is_tracing_enabled() ||
                          compilation_info->trace_json_enabled() ||
                          compilation_info->collect_source_positions() ||
+                         v8_flags.trace_maglev_type_confusion ||
                          v8_flags.code_comments;
 #ifdef ENABLE_GDB_JIT_INTERFACE
   enable_labeller = enable_labeller || v8_flags.maglev_gdbjit;
