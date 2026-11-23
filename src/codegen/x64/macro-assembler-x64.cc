@@ -23,6 +23,7 @@
 #include "src/codegen/macro-assembler.h"
 #include "src/codegen/register-configuration.h"
 #include "src/codegen/register.h"
+#include "src/maglev/maglev-type-confusion-tracing.h"  // TRACE_TC spray channel
 #include "src/codegen/x64/assembler-x64.h"
 #include "src/codegen/x64/register-x64.h"
 #include "src/common/globals.h"
@@ -3352,6 +3353,9 @@ void MacroAssembler::Move(XMMRegister dst, uint64_t src) {
       if (upper == 0) {
         Move(dst, lower);
       } else {
+        TRACE_TC("spray", "embedding imm64 0x" << std::hex << src << std::dec
+                                       << " at code offset " << pc_offset()
+                                       << " (movq kScratchRegister, imm64)");
         movq(kScratchRegister, src);
         Movq(dst, kScratchRegister);
       }
