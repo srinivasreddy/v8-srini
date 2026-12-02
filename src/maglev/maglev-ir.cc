@@ -2685,12 +2685,20 @@ void CheckMaps::GenerateCode(MaglevAssembler* masm,
                                       : Label::Distance::kFar;
 
   Label done;
+  Label typefuzz_fail;
+  if (typefuzz_assert()) {
+    // The abort sequence below lies between the jumps to {done} and {done}
+    // itself, which can exceed the range of near jumps.
+    jump_distance = Label::Distance::kFar;
+  }
   if (check_type() == CheckType::kOmitHeapObjectCheck) {
     __ AssertNotSmi(object);
   } else {
     if (maps_include_heap_number) {
       // Smis count as matching the HeapNumber map, so we're done.
       __ JumpIfSmi(object, &done, jump_distance);
+    } else if (typefuzz_assert()) {
+      __ JumpIfSmi(object, &typefuzz_fail);
     } else {
       __ EmitEagerDeoptIfSmi(this, object, DeoptimizeReason::kWrongMap);
     }
@@ -2703,8 +2711,15 @@ void CheckMaps::GenerateCode(MaglevAssembler* masm,
     map_compare.Generate(map, kEqual, &done, jump_distance);
   }
   Handle<Map> last_map = maps().at(map_count - 1).object();
-  Label* fail = __ GetDeoptLabel(this, DeoptimizeReason::kWrongMap);
+  Label* fail = typefuzz_assert()
+                    ? &typefuzz_fail
+                    : __ GetDeoptLabel(this, DeoptimizeReason::kWrongMap);
   map_compare.Generate(last_map, kNotEqual, fail);
+  if (typefuzz_assert()) {
+    __ Jump(&done);
+    __ bind(&typefuzz_fail);
+    __ Abort(AbortReason::kTypeFuzzElidedMapCheckFailed);
+  }
   __ bind(&done);
 }
 
@@ -4427,6 +4442,13 @@ void CheckSmi::SetValueLocationConstraints() { UseRegister(ValueInput()); }
 void CheckSmi::GenerateCode(MaglevAssembler* masm,
                             const ProcessingState& state) {
   Register object = ToRegister(ValueInput());
+  if (typefuzz_assert()) {
+    Label done;
+    __ JumpIfSmi(object, &done, Label::Distance::kFar);
+    __ Abort(AbortReason::kTypeFuzzElidedSmiCheckFailed);
+    __ bind(&done);
+    return;
+  }
   __ EmitEagerDeoptIfNotSmi(this, object, DeoptimizeReason::kNotASmi);
 }
 
@@ -4786,6 +4808,13 @@ void CheckJSReceiverOrNullOrUndefined::GenerateCode(
 void CheckNotHole::SetValueLocationConstraints() { UseRegister(ObjectInput()); }
 void CheckNotHole::GenerateCode(MaglevAssembler* masm,
                                 const ProcessingState& state) {
+  if (typefuzz_assert()) {
+    Label done;
+    __ JumpIfNotRoot(ToRegister(ObjectInput()), RootIndex::kTheHoleValue, &done);
+    __ Abort(AbortReason::kTypeFuzzElidedHoleCheckFailed);
+    __ bind(&done);
+    return;
+  }
   __ CompareRootAndEmitEagerDeoptIf(ToRegister(ObjectInput()),
                                     RootIndex::kTheHoleValue, kEqual,
                                     DeoptimizeReason::kHole, this);

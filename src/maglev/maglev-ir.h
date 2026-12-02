@@ -7073,8 +7073,10 @@ class CheckHomomorphicMap : public FixedInputNodeT<1, CheckHomomorphicMap> {
 class CheckMaps : public FixedInputNodeT<1, CheckMaps> {
  public:
   explicit CheckMaps(uint64_t bitfield, const compiler::ZoneRefSet<Map>& maps,
-                     CheckType check_type)
-      : Base(CheckTypeBitField::update(bitfield, check_type)), maps_(maps) {}
+                     CheckType check_type, bool typefuzz_assert = false)
+      : Base(TypeFuzzAssertBitField::update(
+            CheckTypeBitField::update(bitfield, check_type), typefuzz_assert)),
+        maps_(maps) {}
   explicit CheckMaps(uint64_t bitfield,
                      base::Vector<const compiler::MapRef> maps,
                      CheckType check_type, Zone* zone)
@@ -7091,15 +7093,22 @@ class CheckMaps : public FixedInputNodeT<1, CheckMaps> {
   void set_check_type(CheckType check_type) {
     set_bitfield(CheckTypeBitField::update(bitfield(), check_type));
   }
+  // TypeFuzz: a check that Maglev had elided; aborts instead of deopting.
+  bool typefuzz_assert() const {
+    return TypeFuzzAssertBitField::decode(bitfield());
+  }
 
   void SetValueLocationConstraints();
   void GenerateCode(MaglevAssembler*, const ProcessingState&);
   void PrintParams(std::ostream&) const;
 
-  auto options() const { return std::tuple{maps_, check_type()}; }
+  auto options() const {
+    return std::tuple{maps_, check_type(), typefuzz_assert()};
+  }
 
  private:
   using CheckTypeBitField = NextBitField<CheckType, 1>;
+  using TypeFuzzAssertBitField = CheckTypeBitField::Next<bool, 1>;
   const compiler::ZoneRefSet<Map> maps_;
 };
 
@@ -7298,7 +7307,8 @@ class CheckDynamicValue : public FixedInputNodeT<2, CheckDynamicValue> {
 
 class CheckSmi : public FixedInputNodeT<1, CheckSmi> {
  public:
-  explicit CheckSmi(uint64_t bitfield) : Base(bitfield) {}
+  explicit CheckSmi(uint64_t bitfield, bool typefuzz_assert)
+      : Base(TypeFuzzAssertBitField::update(bitfield, typefuzz_assert)) {}
 
   static constexpr OpProperties kProperties = OpProperties::EagerDeopt();
   DECLARE_UNOP(Tagged)
@@ -7309,8 +7319,18 @@ class CheckSmi : public FixedInputNodeT<1, CheckSmi> {
   }
 #endif
 
+  // TypeFuzz: a Smi check Maglev had elided; aborts instead of deopting.
+  bool typefuzz_assert() const {
+    return TypeFuzzAssertBitField::decode(bitfield());
+  }
+
   void SetValueLocationConstraints();
   void GenerateCode(MaglevAssembler*, const ProcessingState&);
+
+  auto options() const { return std::tuple{typefuzz_assert()}; }
+
+ private:
+  using TypeFuzzAssertBitField = NextBitField<bool, 1>;
 };
 
 class CheckNumber : public FixedInputNodeT<1, CheckNumber> {
@@ -11410,14 +11430,25 @@ class CheckJSReceiverOrNullOrUndefined
 
 class CheckNotHole : public FixedInputNodeT<1, CheckNotHole> {
  public:
-  explicit CheckNotHole(uint64_t bitfield) : Base(bitfield) {}
+  explicit CheckNotHole(uint64_t bitfield, bool typefuzz_assert)
+      : Base(TypeFuzzAssertBitField::update(bitfield, typefuzz_assert)) {}
 
   static constexpr OpProperties kProperties = OpProperties::EagerDeopt();
   DECLARE_INPUTS(Object)
   DECLARE_INPUT_TYPES(Tagged)
 
+  // TypeFuzz: a hole check Maglev had elided; aborts instead of deopting.
+  bool typefuzz_assert() const {
+    return TypeFuzzAssertBitField::decode(bitfield());
+  }
+
   void SetValueLocationConstraints();
   void GenerateCode(MaglevAssembler*, const ProcessingState&);
+
+  auto options() const { return std::tuple{typefuzz_assert()}; }
+
+ private:
+  using TypeFuzzAssertBitField = NextBitField<bool, 1>;
 };
 
 class CheckNotUndefined : public FixedInputNodeT<1, CheckNotUndefined> {

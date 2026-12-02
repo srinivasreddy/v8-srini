@@ -92,6 +92,7 @@
 #include "src/roots/roots.h"
 #include "src/utils/utils.h"
 #include "src/zone/zone.h"
+#include "src/fuzzilli/cov.h"
 
 namespace v8::internal::maglev {
 
@@ -11388,8 +11389,25 @@ ReduceResult MaglevGraphBuilder::BuildConvertHoleToUndefined(ValueNode* node) {
 }
 
 ReduceResult MaglevGraphBuilder::BuildCheckNotHole(ValueNode* node) {
-  RETURN_IF_DONE(reducer_.TryFoldCheckNotHole(node));
-  return AddNewNode<CheckNotHole>({node});
+  {
+    MaybeReduceResult folded = reducer_.TryFoldCheckNotHole(node);
+    if (folded.IsDone()) {
+      // TypeFuzz coverage split: feedback-based hole elision. Key on the input
+      // node's opcode so reaching the hole elision with a new belief source is
+      // rewarded -- this is what drives `hole` above 0 once seeds reach it.
+      record_type(1018, static_cast<uint16_t>(node->opcode()));
+      // TypeFuzz: the hole check was elided because Maglev believes {node} is
+      // not the hole. Reify it (tagged, non-deopt elisions only) and abort if
+      // that belief is wrong.
+      if (v8_flags.typefuzz_assert_elided_hole_checks && !is_turbolev() &&
+          node->is_tagged() && folded.IsDoneWithoutAbort()) [[unlikely]] {
+        RETURN_IF_ABORT(
+            AddNewNode<CheckNotHole>({node}, /*typefuzz_assert=*/true));
+      }
+      return folded.Checked();
+    }
+  }
+  return AddNewNode<CheckNotHole>({node}, /*typefuzz_assert=*/false);
 }
 
 MaybeReduceResult MaglevGraphBuilder::TryReduceCallForConstant(

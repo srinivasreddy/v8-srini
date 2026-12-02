@@ -31,6 +31,7 @@
 #include "src/objects/intl-objects.h"
 #endif
 #include "src/objects/objects-inl.h"
+#include "src/fuzzilli/cov.h"
 
 #define TRACE(...)                        \
   if (V8_UNLIKELY(is_tracing())) {        \
@@ -2435,7 +2436,21 @@ ReduceResult MaglevReducer<BaseT>::BuildCheckMaps(
     bool migration_done_outside) {
   KnownMapsMerger<base::Vector<const compiler::MapRef>> merger(broker(), zone(),
                                                                maps);
-  RETURN_IF_DONE(TryFoldCheckMaps(object, nullptr, maps, merger));
+  {
+    MaybeReduceResult folded = TryFoldCheckMaps(object, nullptr, maps, merger);
+    if (folded.IsDone()) {
+      // TypeFuzz: the check was elided because Maglev believes it cannot
+      // fail. Still check, and abort if that belief is wrong.
+      if (v8_flags.typefuzz_assert_elided_map_checks && !is_turbolev() &&
+          folded.IsDoneWithoutAbort()) [[unlikely]] {
+        RETURN_IF_ABORT(AddNewNode<CheckMaps>(
+            {object}, compiler::ZoneRefSet<Map>(maps.begin(), maps.end(), zone()),
+            GetCheckType(GetOrCreateInfoFor(object)->type()),
+            /* typefuzz_assert */ true));
+      }
+      return folded.Checked();
+    }
+  }
 
   NodeInfo* known_info = GetOrCreateInfoFor(object);
 
@@ -3267,8 +3282,38 @@ MaybeReduceResult MaglevReducer<BaseT>::TryReduceObjectIs(
 
 template <typename BaseT>
 ReduceResult MaglevReducer<BaseT>::BuildCheckSmi(ValueNode* object) {
-  if (object->StaticTypeIs(broker(), NodeType::kSmi)) return object;
-  RETURN_IF_DONE(EnsureType(object, NodeType::kSmi, DeoptimizeReason::kSmi));
+  if (object->StaticTypeIs(broker(), NodeType::kSmi)) {
+    // TypeFuzz coverage split: static (proof-based) Smi elision. Key the signal
+    // on the input node's opcode so the fuzzer explores diverse belief sources.
+    record_type(1016, static_cast<uint16_t>(object->opcode()));
+    // TypeFuzz: the Smi check was elided because Maglev believes it cannot
+    // fail. Still check, and abort if that belief is wrong.
+    if (v8_flags.typefuzz_assert_elided_smi_checks && !is_turbolev() &&
+        object->value_representation() == ValueRepresentation::kTagged)
+        [[unlikely]] {
+      AddNewNodeNoInputConversion<CheckSmi>({object}, /*typefuzz_assert=*/true);
+    }
+    return object;
+  }
+  {
+    MaybeReduceResult ensured =
+        EnsureType(object, NodeType::kSmi, DeoptimizeReason::kSmi);
+    if (ensured.IsDoneWithValue()) {
+      // TypeFuzz coverage split: FEEDBACK-based Smi elision -- the risky kind
+      // (a stale/speculative belief, not a proof). This is the channel we most
+      // want the fuzzer to maximize. Key on the input node's opcode.
+      record_type(1017, static_cast<uint16_t>(object->opcode()));
+      // TypeFuzz: known-node-aspects already believed this is a Smi, so the
+      // check is elided. Reify it (tagged inputs only) and abort if wrong.
+      if (v8_flags.typefuzz_assert_elided_smi_checks && !is_turbolev() &&
+          object->value_representation() == ValueRepresentation::kTagged)
+          [[unlikely]] {
+        AddNewNodeNoInputConversion<CheckSmi>({object}, /*typefuzz_assert=*/true);
+      }
+      return ensured.Checked();
+    }
+    RETURN_IF_DONE(ensured);
+  }
 
   // Untagged constants in Smi range don't need runtime checks.
   switch (object->opcode()) {
@@ -3306,7 +3351,7 @@ ReduceResult MaglevReducer<BaseT>::BuildCheckSmi(ValueNode* object) {
       AddNewNodeNoInputConversion<CheckHoleyFloat64IsSmi>({object});
       break;
     case ValueRepresentation::kTagged:
-      AddNewNodeNoInputConversion<CheckSmi>({object});
+      AddNewNodeNoInputConversion<CheckSmi>({object}, /*typefuzz_assert=*/false);
       break;
     case ValueRepresentation::kIntPtr:
       AddNewNodeNoInputConversion<CheckIntPtrIsSmi>({object});

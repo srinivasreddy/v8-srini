@@ -29,8 +29,9 @@
 #include <sanitizer/common_interface_defs.h>
 #endif
 
-#define SHM_SIZE 0x200000
-#define MAX_EDGES ((SHM_SIZE - 4) * 8)
+// SHM_SIZE is defined in cov.h (TypeFuzz).
+// TypeFuzz: stop the edge bitmap before the type bitmap.
+#define MAX_EDGES ((TYPE_COV_OFFSET - 4) * 8)
 
 struct shmem_data {
   uint32_t num_edges;
@@ -573,3 +574,23 @@ size_t cov_update_and_reset_optimized_code_coverage() {
   pending.edges.clear();
   return count;
 }
+
+// ===== BEGIN TypeFuzz additions (instrument_v8.py) =====
+// TypeFuzz additions to V8's src/fuzzilli/cov.cc.
+//
+// This is NOT a complete cov.cc. instrument_v8.py appends this fragment to
+// the upstream cov.cc of the V8 checkout being instrumented, so it can use
+// that file's `shmem` global. The shared memory layout constants come from
+// the TypeFuzz section of cov.h (see cov.ours.h).
+
+void record_type(uint16_t location_id, uint16_t type_id) {
+  if (!shmem) return;
+  if (location_id >= TYPE_COV_MAX_LOCATIONS ||
+      type_id >= TYPE_COV_MAX_TYPES) return;
+
+  uint8_t* type_bits = reinterpret_cast<uint8_t*>(shmem) + TYPE_COV_OFFSET;
+  uint32_t idx =
+      static_cast<uint32_t>(location_id) * TYPE_COV_MAX_TYPES + type_id;
+  type_bits[idx >> 3] |= (1 << (idx & 7));
+}
+// ===== END TypeFuzz additions =====

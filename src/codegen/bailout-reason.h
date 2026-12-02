@@ -99,6 +99,12 @@ namespace internal {
     "Should not return after throwing a wasm trap")                            \
   V(kUnexpectedStackPointer, "The stack pointer is not the expected value")    \
   V(kUnexpectedValue, "Unexpected value")                                      \
+  V(kTypeFuzzElidedMapCheckFailed,                                             \
+    "TypeFuzz: a map check elided by Maglev would have failed")                \
+  V(kTypeFuzzElidedSmiCheckFailed,                                             \
+    "TypeFuzz: a Smi check elided by Maglev would have failed")                \
+  V(kTypeFuzzElidedHoleCheckFailed,                                            \
+    "TypeFuzz: a hole check elided by Maglev would have failed")               \
   V(kUninhabitableType, "Uninhabitable type")                                  \
   V(kUnreachable, "Unreachable code")                                          \
   V(kUnsupportedDeopt,                                                         \

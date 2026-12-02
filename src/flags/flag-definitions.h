@@ -782,6 +782,15 @@ DEFINE_EXPERIMENTAL_FEATURE(
     maglev_assert_types, "Enable additional type assertions in generated code")
 
 DEFINE_IMPLICATION(maglev_assert_types, turboshaft_enable_debug_features)
+DEFINE_BOOL(typefuzz_assert_elided_map_checks, false,
+            "TypeFuzz: abort if a map check that Maglev elided as redundant "
+            "would have failed")
+DEFINE_BOOL(typefuzz_assert_elided_smi_checks, false,
+            "TypeFuzz: abort if a Smi check that Maglev elided as redundant "
+            "would have failed")
+DEFINE_BOOL(typefuzz_assert_elided_hole_checks, false,
+            "TypeFuzz: abort if a hole check that Maglev elided as redundant "
+            "would have failed")
 DEFINE_BOOL(maglev_break_on_entry, false, "insert an int3 on maglev entries")
 DEFINE_BOOL(maglev_print_bytecode, false,
             "print bytecode for maglev compiled code")

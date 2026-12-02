@@ -1148,6 +1148,7 @@ ProcessResult MaglevGraphOptimizer::ProcessCheckMaps(NodeT* node,
 
 ProcessResult MaglevGraphOptimizer::VisitCheckMaps(
     CheckMaps* node, const ProcessingState& state) {
+  if (node->typefuzz_assert()) return ProcessResult::kContinue;
   return ProcessCheckMaps(node);
 }
 

@@ -1588,6 +1588,9 @@ void FlagList::ResolveContradictionsWhenFuzzing() {
   // flags.
   RESET_WHEN_CORRECTNESS_FUZZING(assert_types);
   RESET_WHEN_CORRECTNESS_FUZZING(maglev_assert_types);
+  RESET_WHEN_CORRECTNESS_FUZZING(typefuzz_assert_elided_map_checks);
+  RESET_WHEN_CORRECTNESS_FUZZING(typefuzz_assert_elided_smi_checks);
+  RESET_WHEN_CORRECTNESS_FUZZING(typefuzz_assert_elided_hole_checks);
   RESET_WHEN_CORRECTNESS_FUZZING(turboshaft_assert_types);
   RESET_WHEN_CORRECTNESS_FUZZING(verify_bytecode_full);
   RESET_WHEN_CORRECTNESS_FUZZING(verify_bytecode_light);

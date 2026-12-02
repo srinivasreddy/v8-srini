@@ -467,6 +467,7 @@ class RecomputeKnownNodeAspectsProcessor {
 #undef PROCESS_TAGGING_CONV
 
   ProcessResult ProcessNode(CheckMaps* node) {
+    if (node->typefuzz_assert()) return ProcessResult::kContinue;
     // Re-establish map knowledge implied by an emitted check, so that later
     // phases re-running check building (e.g. the graph optimizer) do not
     // pessimize checks that the graph builder could fold.
