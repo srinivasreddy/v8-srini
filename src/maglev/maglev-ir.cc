@@ -4545,6 +4545,21 @@ void CheckHeapObject::SetValueLocationConstraints() {
 void CheckHeapObject::GenerateCode(MaglevAssembler* masm,
                                    const ProcessingState& state) {
   Register object = ToRegister(ValueInput());
+  // [MGLV-TC] Fault injection: with probability
+  // --maglev-skip-heapobject-check-rate%, skip the Smi check (simulate a
+  // wrongly-assumed heap object), so a Smi is treated as a heap object and
+  // dereferenced downstream.
+  if (V8_UNLIKELY(v8_flags.maglev_skip_heapobject_check_rate != 0)) {
+    static std::atomic<uint64_t> ho_rng{0};
+    uint64_t hs = ho_rng.load(std::memory_order_relaxed);
+    if (hs == 0) hs = v8_flags.maglev_skip_heapobject_check_seed | 1;
+    hs = hs * 6364136223846793005ULL + 1442695040888963407ULL;
+    ho_rng.store(hs, std::memory_order_relaxed);
+    if (((hs >> 33) % 100) < v8_flags.maglev_skip_heapobject_check_rate) {
+      TRACE_TC("checkmaps", "FAULT INJECTION: skipping CheckHeapObject Smi check");
+      return;
+    }
+  }
   __ EmitEagerDeoptIfSmi(this, object, DeoptimizeReason::kSmi);
 }
 
