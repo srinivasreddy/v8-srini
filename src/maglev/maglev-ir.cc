@@ -31,6 +31,9 @@
 #include "src/heap/parked-scope.h"
 #include "src/interpreter/bytecode-flags-and-tokens.h"
 #include "src/maglev/maglev-node-type.h"
+#include "src/maglev/maglev-type-confusion-tracing.h"
+
+#include <atomic>
 #include "src/objects/contexts.h"
 #include "src/objects/descriptor-array.h"
 #include "src/objects/elements-kind.h"
@@ -2724,7 +2727,22 @@ void CheckMaps::GenerateCode(MaglevAssembler* masm,
                                       : Label::Distance::kFar;
 
   Label done;
-  if (check_type() == CheckType::kOmitHeapObjectCheck) {
+  CheckType effective_check_type = check_type();
+  // [MGLV-TC] Fault injection: with probability --maglev-skip-smi-check-rate%,
+  // force kOmitHeapObjectCheck (simulate a wrongly-elided Smi check), so a Smi
+  // that reaches this CheckMaps is dereferenced as a map instead of deopting.
+  if (V8_UNLIKELY(v8_flags.maglev_skip_smi_check_rate != 0)) {
+    static std::atomic<uint64_t> rng{0};
+    uint64_t s = rng.load(std::memory_order_relaxed);
+    if (s == 0) s = v8_flags.maglev_skip_smi_check_seed | 1;
+    s = s * 6364136223846793005ULL + 1442695040888963407ULL;
+    rng.store(s, std::memory_order_relaxed);
+    if (((s >> 33) % 100) < v8_flags.maglev_skip_smi_check_rate) {
+      effective_check_type = CheckType::kOmitHeapObjectCheck;
+      TRACE_TC("checkmaps", "FAULT INJECTION: eliding Smi check on CheckMaps");
+    }
+  }
+  if (effective_check_type == CheckType::kOmitHeapObjectCheck) {
     __ AssertNotSmi(object);
   } else {
     if (maps_include_heap_number) {

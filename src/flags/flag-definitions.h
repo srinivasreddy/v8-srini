@@ -814,6 +814,11 @@ DEFINE_UINT(maglev_skip_kna_rate, 0,
             "fault injection: percent of KNA invalidations to skip (0 = off)")
 DEFINE_UINT(maglev_skip_kna_seed, 1,
             "fault injection: PRNG seed for skipped KNA invalidations")
+DEFINE_UINT(maglev_skip_smi_check_rate, 0,
+            "fault injection: percent of CheckMaps Smi checks to elide "
+            "(force kOmitHeapObjectCheck; 0 = off)")
+DEFINE_UINT(maglev_skip_smi_check_seed, 1,
+            "fault injection: PRNG seed for elided Smi checks")
 DEFINE_DEVELOPER_FLAG(trace_maglev, "trace Maglev IR to JSON")
 DEFINE_STRING(trace_maglev_file_prefix, "maglev",
               "write maglev trace files with given prefix")
