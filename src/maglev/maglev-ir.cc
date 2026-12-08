@@ -2753,6 +2753,22 @@ void CheckMaps::GenerateCode(MaglevAssembler* masm,
     }
   }
 
+  // [MGLV-TC] Fault injection: with probability --maglev-skip-map-check-rate%,
+  // skip the map comparison entirely (simulate a wrongly-assumed-stable map),
+  // so a stale map / field-representation survives and the load proceeds
+  // unchecked.
+  if (V8_UNLIKELY(v8_flags.maglev_skip_map_check_rate != 0)) {
+    static std::atomic<uint64_t> map_rng{0};
+    uint64_t ms = map_rng.load(std::memory_order_relaxed);
+    if (ms == 0) ms = v8_flags.maglev_skip_map_check_seed | 1;
+    ms = ms * 6364136223846793005ULL + 1442695040888963407ULL;
+    map_rng.store(ms, std::memory_order_relaxed);
+    if (((ms >> 33) % 100) < v8_flags.maglev_skip_map_check_rate) {
+      TRACE_TC("checkmaps", "FAULT INJECTION: skipping map comparison on CheckMaps");
+      __ Jump(&done);
+    }
+  }
+
   MapCompare map_compare(masm, object, maps_.size());
   size_t map_count = maps().size();
   for (size_t i = 0; i < map_count - 1; ++i) {
