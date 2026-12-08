@@ -15,6 +15,7 @@
 #include "src/maglev/maglev-ir.h"
 #include "src/maglev/maglev-kna-map.h"
 #include "src/maglev/maglev-node-type.h"
+#include "src/maglev/maglev-type-confusion-tracing.h"
 #include "src/objects/contexts.h"
 #include "src/zone/zone-containers.h"
 
@@ -784,8 +785,62 @@ class KnownNodeAspects {
   template <typename NodeT>
   void MarkPossibleSideEffect(NodeT* node, compiler::JSHeapBroker* broker,
                               bool is_tracing_enabled) {
+    // [MGLV-TC][props]: observe the boundary state directly -- every runtime-ish
+    // node (allocates / calls / throws) with its OpProperties bits, so a
+    // heap-mutating node that skips KNA invalidation (can_write=0) is visible
+    // in the trace rather than inferred.
+    if constexpr (NodeT::kProperties.can_allocate() ||
+                  NodeT::kProperties.is_any_call() ||
+                  NodeT::kProperties.can_throw()) {
+      TRACE_TC("props",
+               "node " << OpcodeToString(Node::opcode_of<NodeT>)
+                       << " can_write=" << (NodeT::kProperties.can_write() ? 1 : 0)
+                       << " can_read=" << (NodeT::kProperties.can_read() ? 1 : 0)
+                       << " can_allocate="
+                       << (NodeT::kProperties.can_allocate() ? 1 : 0)
+                       << " any_call=" << (NodeT::kProperties.is_any_call() ? 1 : 0)
+                       << " can_throw=" << (NodeT::kProperties.can_throw() ? 1 : 0));
+    }
     // Don't do anything for nodes without side effects.
     if constexpr (!NodeT::kProperties.can_write()) return;
+
+    // Targeted fault injection: skip the invalidation ONLY for the node
+    // (opcode name, or "CallBuiltin:<builtin>") named by
+    // MAGLEV_SKIP_KNA_NODE. Turns "is this node's invalidation
+    // load-bearing?" into a cheap experiment.
+    if (const char* skip_node = MaglevSkipKnaNodeEnv()) {
+      const char* opcode_name = OpcodeToString(Node::opcode_of<NodeT>);
+      bool match = strcmp(opcode_name, skip_node) == 0;
+      if (!match && strncmp(skip_node, "CallBuiltin:", 12) == 0) {
+        if constexpr (Node::opcode_of<NodeT> == Opcode::kCallBuiltin) {
+          match = strcmp(Builtins::name(node->builtin()), skip_node + 12) == 0;
+        }
+      }
+      if (match) {
+        TRACE_TC("kna", "FAULT INJECTION (targeted): skipping KNA invalidation "
+                           << "for " << skip_node);
+        return;
+      }
+    }
+
+    // Fault injection (mutation testing of the side-effect model): with
+    // probability maglev_skip_kna_rate%, skip ALL invalidation work for this
+    // node, simulating an under-reported side effect (the missing-CanWrite
+    // bug class) without needing to find the under-reporting node first. A
+    // divergence between faulted and clean runs of the same program proves
+    // the skipped invalidation was load-bearing.
+    if (V8_UNLIKELY(v8_flags.maglev_skip_kna_rate != 0)) {
+      if (kna_fault_rng_ == 0) {
+        kna_fault_rng_ = v8_flags.maglev_skip_kna_seed | 1;
+      }
+      kna_fault_rng_ =
+          kna_fault_rng_ * 6364136223846793005ULL + 1442695040888963407ULL;
+      if (((kna_fault_rng_ >> 33) % 100) < v8_flags.maglev_skip_kna_rate) {
+        TRACE_TC("kna", "FAULT INJECTION: skipping KNA invalidation for "
+                           << OpcodeToString(Node::opcode_of<NodeT>));
+        return;
+      }
+    }
 
     increment_effect_epoch();
 
@@ -794,7 +849,11 @@ class KnownNodeAspects {
     }
 
     if constexpr (Node::opcode_of<NodeT> == Opcode::kCallBuiltin) {
-      if (!BuiltinInvalidatesKNA(node->builtin())) return;
+      if (!BuiltinInvalidatesKNA(node->builtin())) {
+        TRACE_TC("kna", "CallBuiltin " << Builtins::name(node->builtin())
+                                      << " SKIPS KNA invalidation");
+        return;
+      }
     }
 
     if constexpr (Node::opcode_of<NodeT> == Opcode::kMaybeGrowFastElements) {
@@ -815,13 +874,19 @@ class KnownNodeAspects {
                          std::is_same_v<NodeT,
                                         CheckMapsWithMigrationAndDeopt> ||
                          std::is_same_v<NodeT, MigrateMapIfNeeded>) {
+      TRACE_TC("kna", "ClearUnstableNodeAspectsForMigration for "
+                         << OpcodeToString(Node::opcode_of<NodeT>));
       ClearUnstableNodeAspectsForMigration(node->ReceiverInput().node(),
                                            is_tracing_enabled);
     } else if constexpr (std::is_same_v<NodeT, StoreMap>) {
+      TRACE_TC("kna", "ClearUnstableNodeAspectsForStoreMap for "
+                         << OpcodeToString(Node::opcode_of<NodeT>));
       ClearUnstableNodeAspectsForStoreMap(node, is_tracing_enabled);
     } else if constexpr (std::is_same_v<NodeT, TransitionElementsKind> ||
                          std::is_same_v<NodeT,
                                         TransitionElementsKindOrCheckMap>) {
+      TRACE_TC("kna", "ClearUnstableNodeAspectsForElementsTransition for "
+                         << OpcodeToString(Node::opcode_of<NodeT>));
       ClearUnstableNodeAspectsForElementsTransition(node->transition_sources(),
                                                     is_tracing_enabled);
     } else if constexpr (!IsSimpleFieldStore(Node::opcode_of<NodeT>) &&
@@ -830,6 +895,8 @@ class KnownNodeAspects {
       // relevant side effect on these is writes to objects which invalidate
       // loaded properties and context slots, and we invalidate these already as
       // part of emitting the store.
+      TRACE_TC("kna", "generic ClearUnstableNodeAspects for "
+                         << OpcodeToString(Node::opcode_of<NodeT>));
       ClearUnstableNodeAspects(is_tracing_enabled);
     }
   }
@@ -983,6 +1050,8 @@ class KnownNodeAspects {
   // This is an optimization. We track whether any NodeInfos require work on
   // side effects. If not, we don't even iterate over NodeInfos.
   bool side_effects_require_invalidation_;
+  // PRNG state for KNA fault injection (--maglev-skip-kna-rate).
+  uint64_t kna_fault_rng_ = 0;
   // This field indicates if the current state of loaded_context_slots might
   // contain contexts aliases. If that is the case, then we need to be more
   // conservative about updating the state on stores.

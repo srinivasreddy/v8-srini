@@ -810,6 +810,10 @@ DEFINE_DEVELOPER_FLAG(
     "type narrowing, representation/truncation, elements-kind, elided "
     "Smi/hole checks) and JIT-spray imm64 embeddings (spray channel) for "
     "offline analysis; lines are prefixed with [MGLV-TC]")
+DEFINE_UINT(maglev_skip_kna_rate, 0,
+            "fault injection: percent of KNA invalidations to skip (0 = off)")
+DEFINE_UINT(maglev_skip_kna_seed, 1,
+            "fault injection: PRNG seed for skipped KNA invalidations")
 DEFINE_DEVELOPER_FLAG(trace_maglev, "trace Maglev IR to JSON")
 DEFINE_STRING(trace_maglev_file_prefix, "maglev",
               "write maglev trace files with given prefix")

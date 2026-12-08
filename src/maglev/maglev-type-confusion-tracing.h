@@ -5,6 +5,9 @@
 #ifndef V8_MAGLEV_MAGLEV_TYPE_CONFUSION_TRACING_H_
 #define V8_MAGLEV_MAGLEV_TYPE_CONFUSION_TRACING_H_
 
+#include <cstdlib>
+#include <cstring>
+
 #include "src/base/macros.h"
 #include "src/base/platform/platform.h"
 #include "src/flags/flags.h"
@@ -45,6 +48,15 @@ namespace maglev {
                      << ": " << __VA_ARGS__ << std::endl;                  \
     }                                                              \
   } while (false)
+
+// Fault injection (targeted): skip KNA invalidation ONLY for the node opcode
+// (or "CallBuiltin:<name>") named by the MAGLEV_SKIP_KNA_NODE env var, so
+// "is this node's invalidation load-bearing?" becomes a cheap experiment
+// instead of a reasoning exercise.
+inline const char* MaglevSkipKnaNodeEnv() {
+  static const char* value = getenv("MAGLEV_SKIP_KNA_NODE");
+  return value;
+}
 
 }  // namespace maglev
 }  // namespace internal
