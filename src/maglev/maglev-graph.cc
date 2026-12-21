@@ -30,7 +30,7 @@ HeapConstant* Graph::GetHeapNumberConstant(double constant) {
   if (it == heap_number_constants_.end()) {
     Handle<HeapNumber> number =
         broker()
-            ->local_isolate()
+            ->local_isolate_or_isolate()
             ->factory()
             ->NewHeapNumberFromBits<AllocationType::kOld>(bits);
     compiler::HeapNumberRef number_ref =

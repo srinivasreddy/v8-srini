@@ -843,7 +843,7 @@ class MaglevCodeGeneratingNodeProcessor {
         Isolate* isolate = masm_->code_gen_state()
                                ->compilation_info()
                                ->broker()
-                               ->local_isolate()
+                               ->local_isolate_or_isolate()
                                ->GetMainThreadIsolateUnsafe();
         std::string func_name =
             masm_->code_gen_state()->compilation_info()->function_name();

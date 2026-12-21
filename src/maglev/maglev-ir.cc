@@ -10151,7 +10151,8 @@ VirtualObject::VirtualObject(uint64_t bitfield, uint32_t id, Zone* zone,
 compiler::MapRef VirtualObject::map_from_slot(
     compiler::JSHeapBroker* broker) const {
   ValueNode* value = get(offsetof(HeapObject, map_));
-  return MakeRef(broker, i::Cast<Map>(*value->Reify(broker->local_isolate())));
+  return MakeRef(
+      broker, i::Cast<Map>(*value->Reify(broker->local_isolate_or_isolate())));
 }
 
 compiler::OptionalMapRef VirtualObject::TryGetMapFromSlot(

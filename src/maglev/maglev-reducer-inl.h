@@ -2281,7 +2281,7 @@ std::optional<Float64> MaglevReducer<BaseT>::TryGetFloatConstantImpl(
     }
     case Opcode::kRootConstant: {
       Tagged<Object> root_object =
-          broker()->local_isolate()->root(value->Cast<RootConstant>()->index());
+          local_isolate()->root(value->Cast<RootConstant>()->index());
       if (NodeTypeCanBe(assumed_input_type, NodeType::kBoolean) &&
           IsBoolean(root_object)) {
         return Float64{Cast<Oddball>(root_object)->to_number_raw()};
