@@ -62,13 +62,13 @@ void PrintGraph(Graph* graph, bool condition, MaglevPhase phase) {
   MaglevCompilationInfo* info = graph->compilation_info();
   if (V8_UNLIKELY(condition && info->is_tracing_enabled())) {
     compiler::UnparkedScopeIfNeeded unparked_scope(
-        graph->broker()->local_isolate());
+        graph->broker()->local_isolate_or_isolate());
     std::cout << "\n----- " << PhaseName(phase) << " -----" << std::endl;
     PrintGraph(std::cout, graph, phase);
   }
   if (V8_UNLIKELY(info->trace_json_enabled())) {
     compiler::UnparkedScopeIfNeeded unparked_scope(
-        graph->broker()->local_isolate());
+        graph->broker()->local_isolate_or_isolate());
     PrintMaglevGraphAsJSON(info, graph, phase);
   }
 }

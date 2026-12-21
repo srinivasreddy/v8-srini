@@ -946,7 +946,8 @@ KnownNodeAspects::ClearAliasedContextSlotsFor(Graph* graph,
   DCHECK(!value->IsAlias());
   SmallZoneVector<LoadedContextSlotsKey, 8> aliased_slots_(graph->zone());
   UpdateMayHaveAliasingContexts(
-      graph->broker(), graph->broker()->local_isolate(), key.root, key.depth);
+      graph->broker(), graph->broker()->local_isolate_or_isolate(), key.root,
+      key.depth);
   // Phi-keyed entries always force kAlways on insertion, so demoted loop-phi
   // keys are guaranteed to reach this branch.
   if (may_have_aliasing_contexts() == ContextSlotLoadsAlias::kAlways) {

@@ -2024,7 +2024,12 @@ class MaglevReducer {
   Zone* zone() const { return zone_; }
   Graph* graph() const { return graph_; }
   compiler::JSHeapBroker* broker() const { return broker_; }
-  LocalIsolate* local_isolate() const { return broker()->local_isolate(); }
+  LocalIsolate* local_isolate() const {
+    // Synchronous Maglev compilation from runtime test intrinsics does not
+    // attach a local isolate to the heap broker; fall back to the main-thread
+    // isolate in that case.
+    return broker()->local_isolate_or_isolate();
+  }
   bool is_turbolev() const {
     return graph()->compilation_info()->is_turbolev();
   }

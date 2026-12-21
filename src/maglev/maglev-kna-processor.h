@@ -847,7 +847,7 @@ class RecomputeKnownNodeAspectsProcessor {
     if (!cached_value) cached_value = node;
     if (assigned == kMaybeAssigned) {
       known_node_aspects().UpdateMayHaveAliasingContexts(
-          broker(), broker()->local_isolate(), context);
+          broker(), broker()->local_isolate_or_isolate(), context);
     }
   }
 
