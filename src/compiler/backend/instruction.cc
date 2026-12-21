@@ -348,6 +348,15 @@ bool ParallelMove::Equals(const ParallelMove& that) const {
   return true;
 }
 
+size_t ParallelMove::hash_value() const {
+  base::Hasher hasher;
+  hasher.Add(size());
+  for (const MoveOperands* move : *this) {
+    hasher.Add(*move);
+  }
+  return hasher.hash();
+}
+
 void ParallelMove::Eliminate() {
   for (MoveOperands* move : *this) {
     move->Eliminate();
@@ -644,15 +653,6 @@ InstructionBlock::InstructionBlock(Zone* zone, RpoNumber rpo_number,
       must_construct_frame_(false),
       must_deconstruct_frame_(false),
       omitted_by_jump_threading_(false) {}
-
-size_t InstructionBlock::PredecessorIndexOf(RpoNumber rpo_number) const {
-  size_t j = 0;
-  for (InstructionBlock::Predecessors::const_iterator i = predecessors_.begin();
-       i != predecessors_.end(); ++i, ++j) {
-    if (*i == rpo_number) break;
-  }
-  return j;
-}
 
 static RpoNumber GetRpo(const BasicBlock* block) {
   if (block == nullptr) return RpoNumber::Invalid();

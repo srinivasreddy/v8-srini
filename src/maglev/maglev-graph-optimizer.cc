@@ -1323,6 +1323,16 @@ ProcessResult MaglevGraphOptimizer::VisitTurbofanStaticAssert(
   return ProcessResult::kContinue;
 }
 
+ProcessResult MaglevGraphOptimizer::VisitTurboshaftInt32Constant(
+    TurboshaftInt32Constant*, const ProcessingState&) {
+  return ProcessResult::kContinue;
+}
+
+ProcessResult MaglevGraphOptimizer::VisitTurboshaftFloat64Constant(
+    TurboshaftFloat64Constant*, const ProcessingState&) {
+  return ProcessResult::kContinue;
+}
+
 ProcessResult MaglevGraphOptimizer::VisitAssertPeeled(AssertPeeled*,
                                                       const ProcessingState&) {
   return ProcessResult::kContinue;
@@ -2603,19 +2613,26 @@ ProcessResult MaglevGraphOptimizer::VisitChangeInt32ToHoleyFloat64(
 
 ProcessResult MaglevGraphOptimizer::VisitChangeUint32ToFloat64(
     ChangeUint32ToFloat64* node, const ProcessingState& state) {
-  // TODO(b/424157317): Optimize.
+  if (auto cst = reducer_.TryGetUint32Constant(node->input_node(0))) {
+    return ReplaceWith(reducer_.GetFloat64Constant(*cst));
+  }
   return ProcessResult::kContinue;
 }
 
 ProcessResult MaglevGraphOptimizer::VisitChangeUint32ToHoleyFloat64(
     ChangeUint32ToHoleyFloat64* node, const ProcessingState& state) {
-  // TODO(b/424157317): Optimize.
+  if (auto cst = reducer_.TryGetUint32Constant(node->input_node(0))) {
+    return ReplaceWith(
+        reducer_.GetHoleyFloat64Constant(Float64{static_cast<double>(*cst)}));
+  }
   return ProcessResult::kContinue;
 }
 
 ProcessResult MaglevGraphOptimizer::VisitChangeIntPtrToFloat64(
     ChangeIntPtrToFloat64* node, const ProcessingState& state) {
-  // TODO(b/424157317): Optimize.
+  if (auto cst = reducer_.TryGetIntPtrConstant(node->input_node(0))) {
+    return ReplaceWith(reducer_.GetFloat64Constant(static_cast<double>(*cst)));
+  }
   return ProcessResult::kContinue;
 }
 

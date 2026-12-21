@@ -225,7 +225,9 @@ class ExceptionHandlerInfo;
   V(ObjectIsArray)                  \
   V(RegExpDataQuickCheckRejects)    \
   V(RegExpExecQuickCheckRejects)    \
-  V(ProcessWasmArgument)
+  V(ProcessWasmArgument)            \
+  V(TurboshaftInt32Constant)        \
+  V(TurboshaftFloat64Constant)
 
 #define TURBOLEV_NON_VALUE_NODE_LIST(V) \
   V(TransitionAndStoreArrayElement)     \
@@ -5832,6 +5834,15 @@ class ObjectLayout {
     return header_slot_count + offset_to_header / FieldSizeOf(body_field_type);
   }
 
+  const Field* TryGetHeaderFieldAtOffset(int offset) const {
+    DCHECK_GE(offset, 0);
+    DCHECK_LT(offset, header_size);
+    DCHECK_EQ(offset % kInt32Size, 0);
+    int32_t slot = offset_to_slot_map[offset / kInt32Size];
+    if (slot == Field::kNoSlotIndex) return nullptr;
+    return &header_fields[slot];
+  }
+
  private:
   base::Vector<const int32_t> offset_to_slot_map;
 };
@@ -5866,8 +5877,8 @@ constexpr auto ExtendFieldArray(const std::array<T, N>& arr,
 static constexpr int kOffsetToSlotMapElementSize = kInt32Size;
 template <size_t kHeaderSize, size_t N>
 constexpr auto MakeOffsetToSlotMap(const std::array<Field, N>& fields) {
-  std::array<int32_t, kHeaderSize / kOffsetToSlotMapElementSize> xs{
-      Field::kNoSlotIndex};
+  std::array<int32_t, kHeaderSize / kOffsetToSlotMapElementSize> xs;
+  xs.fill(Field::kNoSlotIndex);
   for (const Field& field : fields) {
     xs[field.offset / kOffsetToSlotMapElementSize] = field.slot_index;
   }
@@ -6440,11 +6451,18 @@ struct ContextShape : VirtualHeapObjectShape {
   static constexpr bool kInstancesHaveStaticSize = false;
   static constexpr vobj::FieldType kBodyFieldType = vobj::FieldType::kTagged;
 
-#define FIELD_LIST(V) \
-  V(length, offsetof(Context, length_), vobj::FieldType::kTagged)
+#define FIELD_LIST(V)                                                \
+  V(length, offsetof(Context, length_), vobj::FieldType::kTagged,    \
+    vobj::FieldConstness::kConstAfterInit)                           \
+  V(scope_info, Context::kScopeInfoOffset, vobj::FieldType::kTagged, \
+    vobj::FieldConstness::kConstAfterInit)                           \
+  V(previous, Context::kPreviousOffset, vobj::FieldType::kTagged,    \
+    vobj::FieldConstness::kConstAfterInit)
 
   DEF_SHAPE(VirtualHeapObjectShape, FIELD_LIST);
 #undef FIELD_LIST
+  static_assert(kHeaderSize ==
+                Context::OffsetOfElementAt(Context::MIN_CONTEXT_SLOTS));
 };
 
 struct VirtualSloppyArgumentsElementsShape : VirtualFixedArrayShape {
@@ -8004,6 +8022,52 @@ class AssertEscapeAnalysisElided
 
   void SetValueLocationConstraints();
   void GenerateCode(MaglevAssembler*, const ProcessingState&);
+};
+
+// Testing/fuzzing intrinsics (%TurboshaftInt32Constant /
+// %TurboshaftFloat64Constant) lowered to Word32Constant / Float64Constant in
+// Turbolev. Kept in TURBOLEV_VALUE_NODE_LIST (not CONSTANT_VALUE_NODE_LIST)
+// and without range() so Maglev cannot constant-fold or deduce their value.
+// NotIdempotent prevents Maglev CSE from deduplicating two equal calls and
+// folding comparisons between them.
+class TurboshaftInt32Constant
+    : public FixedInputValueNodeT<0, TurboshaftInt32Constant> {
+ public:
+  explicit TurboshaftInt32Constant(uint64_t bitfield, int32_t value)
+      : Base(bitfield), value_(value) {}
+
+  static constexpr OpProperties kProperties = OpProperties::Pure() |
+                                              OpProperties::NotIdempotent() |
+                                              OpProperties::Int32();
+
+  int32_t value() const { return value_; }
+
+  void SetValueLocationConstraints();
+  void GenerateCode(MaglevAssembler*, const ProcessingState&);
+  void PrintParams(std::ostream&) const;
+
+ private:
+  const int32_t value_;
+};
+
+class TurboshaftFloat64Constant
+    : public FixedInputValueNodeT<0, TurboshaftFloat64Constant> {
+ public:
+  explicit TurboshaftFloat64Constant(uint64_t bitfield, Float64 value)
+      : Base(bitfield), value_(value) {}
+
+  static constexpr OpProperties kProperties = OpProperties::Pure() |
+                                              OpProperties::NotIdempotent() |
+                                              OpProperties::Float64();
+
+  Float64 value() const { return value_; }
+
+  void SetValueLocationConstraints();
+  void GenerateCode(MaglevAssembler*, const ProcessingState&);
+  void PrintParams(std::ostream&) const;
+
+ private:
+  const Float64 value_;
 };
 
 class MajorGCForCompilerTesting

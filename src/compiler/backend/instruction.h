@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "src/base/compiler-specific.h"
+#include "src/base/hashing.h"
 #include "src/base/logging.h"
 #include "src/base/numbers/double.h"
 #include "src/codegen/external-reference.h"
@@ -113,6 +114,8 @@ class V8_EXPORT_PRIVATE InstructionOperand {
   bool Equals(const InstructionOperand& that) const {
     return this->value_ == that.value_;
   }
+
+  size_t hash_value() const { return base::hash_value(value_); }
 
   bool Compare(const InstructionOperand& that) const {
     return this->value_ < that.value_;
@@ -883,6 +886,12 @@ class V8_EXPORT_PRIVATE MoveOperands final
            destination_.Equals(that.destination_);
   }
 
+  // Consistent with Equals(): all redundant moves hash to the same value.
+  size_t hash_value() const {
+    if (IsRedundant()) return 0;
+    return base::Hasher::Combine(source_, destination_);
+  }
+
  private:
   InstructionOperand source_;
   InstructionOperand destination_;
@@ -923,6 +932,8 @@ class V8_EXPORT_PRIVATE ParallelMove final
                           ZoneVector<MoveOperands*>* to_eliminate) const;
 
   bool Equals(const ParallelMove& that) const;
+  // Consistent with Equals().
+  size_t hash_value() const;
 
   // Eliminate all the MoveOperands in this ParallelMove.
   void Eliminate();
@@ -1779,7 +1790,6 @@ class V8_EXPORT_PRIVATE InstructionBlock final
   Predecessors& predecessors() { return predecessors_; }
   const Predecessors& predecessors() const { return predecessors_; }
   size_t PredecessorCount() const { return predecessors_.size(); }
-  size_t PredecessorIndexOf(RpoNumber rpo_number) const;
 
   using Successors = ZoneVector<RpoNumber>;
   Successors& successors() { return successors_; }
